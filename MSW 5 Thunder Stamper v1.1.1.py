@@ -406,6 +406,23 @@ def extract_red_points(red_map: Image.Image, merge_components: bool) -> List[Tup
                 pts_out.append((cx, cy))
     return pts_out
 
+def scale_points(points: List[Tuple[int,int]], source_wh, target_wh) -> List[Tuple[int,int]]:
+    """Map marker points found at the marker map's native size onto the target
+    image. Resizing the marker map itself with NEAREST drops small dots when
+    downscaling, so only the coordinates are scaled."""
+    sw, sh = source_wh; tw, th = target_wh
+    if (sw, sh) == (tw, th) or sw <= 0 or sh <= 0:
+        return list(points)
+    sx = tw / sw; sy = th / sh
+    mapped = []
+    for x, y in points:
+        # Map pixel centres, then clamp into the target image.
+        nx = min(tw - 1, max(0, int((x + 0.5) * sx)))
+        ny = min(th - 1, max(0, int((y + 0.5) * sy)))
+        mapped.append((nx, ny))
+    # Several source pixels can land on one target pixel when downscaling.
+    return list(dict.fromkeys(mapped))
+
 class RenderWorkerMP(QtCore.QThread):
     progress = QtCore.Signal(int, int, str); finished_img = QtCore.Signal(object); error = QtCore.Signal(str)
     def __init__(self, base_image: Image.Image, points: List[Tuple[int,int]], code: str,
@@ -1104,12 +1121,11 @@ class MainWindow(QtWidgets.QMainWindow):
                 except Exception as e:
                     QtWidgets.QMessageBox.critical(self, self._t("marker_read_failed"), self._tf("marker_read_error", error=e))
                     self.set_status(self._t("marker_read_failed"), "err"); return
-                if self.base_image is not None and red_map.size != self.base_image.size:
-                    red_map = red_map.resize(self.base_image.size, Image.NEAREST)
                 used = self._t("external_marker")
         if red_map is None:
             try:
-                red_map = _load_embedded_red_map(self.base_image.size if self.base_image is not None else None)
+                # Keep the marker map at native size; points are scaled below.
+                red_map = _load_embedded_red_map(None)
                 used = self._t("embedded_marker")
             except Exception as e:
                 QtWidgets.QMessageBox.critical(self, self._t("embedded_broken"), str(e))
@@ -1117,6 +1133,8 @@ class MainWindow(QtWidgets.QMainWindow):
 
         # Extract points (connected components if enabled)
         pts = extract_red_points(red_map, merge_components=self.chk_merge_components.isChecked())
+        if self.base_image is not None:
+            pts = scale_points(pts, red_map.size, self.base_image.size)
 
         if not pts:
             self.set_status(self._t("no_marker"), "warn"); return
