@@ -63,7 +63,7 @@ UI_TEXT = {
         "zoom_value_tip":"目前的預覽縮放比例；可用滑鼠滾輪縮放，雙擊預覽可重設為 100%。",
         "bg_tip":"預覽背景；只影響畫面顯示，不會寫入輸出檔。", "bg":["深灰","白色","50% 灰","棋盤格","自訂圖片"],
         "custom_bg":"載入自訂背景（僅預覽）", "custom_bg_tip":"載入預覽用背景圖片；不會寫入輸出檔。",
-        "render":"生成浮水印", "render_tip":"依紅色定位點分批生成浮水印，再合成到目前載入的圖片。",
+        "render":"生成浮水印", "render_tip":"依紅色定位點分批生成浮水印，再合成到目前載入的圖片；未載入圖片時，直接以紅點圖尺寸輸出透明浮水印層。",
         "export":"另存 PNG", "export_tip":"將已生成的結果另存為 PNG。",
         "ready":"就緒", "empty_preview":"當前無預覽圖", "license":"MIT｜PySide6 LGPLv3｜Pillow HPND｜<a href=\"https://ko-fi.com/duoduo88\" style=\"color:#70a7d8;text-decoration:none;\">Ko-fi</a>",
         "lang":"EN", "lang_tip":"Switch to English", "worker_suffix":" 個", "batch_suffix":" 點/批",
@@ -100,7 +100,7 @@ UI_TEXT = {
         "zoom_value_tip":"Current preview zoom. Use the mouse wheel to zoom; double-click the preview to reset to 100%.",
         "bg_tip":"Preview background only; it is never written to the output file.", "bg":["Dark","White","50% Gray","Grid","Custom"],
         "custom_bg":"Load Preview Background", "custom_bg_tip":"Load a background used only for preview; it is not written to the output.",
-        "render":"Generate Watermark", "render_tip":"Generate watermarks at red marker positions in batches, then composite them onto the loaded image.",
+        "render":"Generate Watermark", "render_tip":"Generate watermarks at red marker positions in batches, then composite them onto the loaded image. Without an image, a transparent overlay at the marker map size is produced.",
         "export":"Save PNG", "export_tip":"Save the generated result as a PNG file.",
         "ready":"Ready", "empty_preview":"No Preview", "license":"MIT | PySide6 LGPLv3 | Pillow HPND | <a href=\"https://ko-fi.com/duoduo88\" style=\"color:#70a7d8;text-decoration:none;\">Ko-fi</a>",
         "lang":"中", "lang_tip":"Switch to Chinese", "worker_suffix":" jobs", "batch_suffix":" pts/batch",
@@ -111,7 +111,7 @@ UI_TEXT["zh"].update({
     "font_dialog":"選擇字體檔", "image_dialog":"選擇圖片", "custom_bg_dialog":"選擇自訂背景", "save_dialog":"另存 PNG",
     "read_error":"讀取失敗", "image_read_error":"無法讀取圖片：{error}", "image_read_failed":"圖片讀取失敗", "image_loaded":"圖片已載入",
     "custom_read_error":"無法讀取自訂背景：{error}", "custom_read_failed":"自訂背景讀取失敗", "custom_loaded":"自訂背景已載入",
-    "render_running":"生成工作仍在進行中", "notice":"提示", "load_first":"請先載入要合成浮水印的圖片。", "not_loaded":"尚未載入圖片",
+    "render_running":"生成工作仍在進行中", "notice":"提示", "load_first":"請先載入要合成浮水印的圖片。", "blank_canvas":"未載入圖片，輸出透明浮水印層", "not_loaded":"尚未載入圖片",
     "marker_read_failed":"紅點圖讀取失敗", "marker_read_error":"無法讀取 origin.png：{error}", "external_marker":"外部 origin.png",
     "embedded_marker":"內建紅點圖", "embedded_broken":"內建紅點圖損壞", "no_marker":"紅點圖中找不到有效的紅色定位點",
     "enter_text":"請輸入至少 1 個字元。", "text_required":"請輸入文字", "font_missing":"找不到字體檔",
@@ -128,7 +128,7 @@ UI_TEXT["en"].update({
     "font_dialog":"Select Font File", "image_dialog":"Select Image", "custom_bg_dialog":"Select Preview Background", "save_dialog":"Save PNG",
     "read_error":"Read Error", "image_read_error":"Could not read the image: {error}", "image_read_failed":"Image read failed", "image_loaded":"Image loaded",
     "custom_read_error":"Could not read the preview background: {error}", "custom_read_failed":"Background read failed", "custom_loaded":"Preview background loaded",
-    "render_running":"A render is already running", "notice":"Notice", "load_first":"Load an image before generating a watermark.", "not_loaded":"No image loaded",
+    "render_running":"A render is already running", "notice":"Notice", "load_first":"Load an image before generating a watermark.", "blank_canvas":"no image, transparent overlay", "not_loaded":"No image loaded",
     "marker_read_failed":"Marker Map Error", "marker_read_error":"Could not read origin.png: {error}", "external_marker":"external origin.png",
     "embedded_marker":"built-in marker map", "embedded_broken":"Built-in marker map is damaged", "no_marker":"No valid red markers were found",
     "enter_text":"Enter at least one character.", "text_required":"Watermark text required", "font_missing":"Font File Not Found",
@@ -151,7 +151,7 @@ EMBED_RED_DOT_B64 = """iVBORw0KGgoAAAANSUhEUgAABkkAAAgACAYAAACCftRcAAAgAElEQVR4X
 def _load_embedded_red_map(size_wh):
     data = base64.b64decode(EMBED_RED_DOT_B64.encode("ascii"))
     im = Image.open(io.BytesIO(data)).convert("RGBA")
-    if im.size != size_wh:
+    if size_wh is not None and im.size != size_wh:
         im = im.resize(size_wh, Image.NEAREST)
     return im
 
@@ -189,6 +189,15 @@ def resize_cover(img: Image.Image, size):
     img = img.resize((nw,nh), Image.LANCZOS)
     left = max(0,(nw-w)//2); top = max(0,(nh-h)//2)
     return img.crop((left, top, left+w, top+h))
+
+def default_glyph_dirs(extra_folder: str = "") -> List[str]:
+    """Glyph search order: user glyphs beside the app/script override the
+    glyphs bundled by PyInstaller; the loaded image's folder comes last."""
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    candidates = []
+    for candidate in (GLYPHS_DIR, BUNDLED_GLYPHS_DIR, os.path.join(script_dir, "glyphs"), extra_folder, script_dir):
+        if candidate and candidate not in candidates: candidates.append(candidate)
+    return candidates
 
 class GlyphSet:
     def __init__(self, folders):
@@ -486,6 +495,7 @@ class ImageView(QtWidgets.QGraphicsView):
         self.setDragMode(QtWidgets.QGraphicsView.ScrollHandDrag); self.setTransformationAnchor(QtWidgets.QGraphicsView.AnchorUnderMouse)
         self._default_transform = QtGui.QTransform(); self.setBackgroundBrush(QtGui.QBrush(QtGui.QColor("#222")))
         self._zoom_target = 1.0
+        self.zoom_enabled = True
         self._zoom_timer = QtCore.QTimer(self)
         self._zoom_timer.setSingleShot(True)
         self._zoom_timer.setInterval(self.ZOOM_FRAME_MS)
@@ -529,7 +539,7 @@ class ImageView(QtWidgets.QGraphicsView):
         self._zoom_target = self._current_zoom()
         self.zoomChanged.emit(int(round(self._zoom_target * 100)))
     def _queue_zoom_steps(self, steps):
-        if math.isclose(steps, 0.0, rel_tol=0.0, abs_tol=1e-12):
+        if not self.zoom_enabled or math.isclose(steps, 0.0, rel_tol=0.0, abs_tol=1e-12):
             return
         base_zoom = self._zoom_target if self._zoom_timer.isActive() else self._current_zoom()
         target_zoom = base_zoom * (self.ZOOM_STEP ** steps)
@@ -804,7 +814,7 @@ class MainWindow(QtWidgets.QMainWindow):
         """)
         self.base_image: Image.Image = None; self.result_image: Image.Image = None
         self.has_rendered_result = False
-        self.base_path: str = None; self.glyphs: GlyphSet = None; self.custom_bg_image: Image.Image = None
+        self.base_path: str = None; self.glyphs: GlyphSet = GlyphSet(default_glyph_dirs()); self.custom_bg_image: Image.Image = None
         self.worker: 'RenderWorkerMP | None' = None
         self._refreshing_preview = False; self._empty_preview_signature = None
         self.use_sys_font_chk: QtWidgets.QCheckBox = None; self.font_combo: QtWidgets.QFontComboBox = None
@@ -1045,13 +1055,7 @@ class MainWindow(QtWidgets.QMainWindow):
             return
         self.base_path = path; self.base_image = image; self.result_image = image.copy(); self.has_rendered_result = False
         self.refresh_preview()
-        folder = os.path.dirname(path); script_dir = os.path.dirname(os.path.abspath(__file__)); glyph_dir = os.path.join(script_dir, "glyphs")
-        candidates = []
-        # Keep user-supplied glyphs beside the executable as an override, then
-        # fall back to the glyphs bundled by PyInstaller in one-file builds.
-        for candidate in (GLYPHS_DIR, BUNDLED_GLYPHS_DIR, glyph_dir, folder, script_dir):
-            if candidate and candidate not in candidates: candidates.append(candidate)
-        self.glyphs = GlyphSet(candidates)
+        self.glyphs = GlyphSet(default_glyph_dirs(os.path.dirname(path)))
         self.set_status(self._t("image_loaded"), "ok")
 
     def on_load_custom_bg(self):
@@ -1084,9 +1088,6 @@ class MainWindow(QtWidgets.QMainWindow):
     def on_render(self):
         if self.worker is not None and self.worker.isRunning():
             self.set_status(self._t("render_running"), "warn"); return
-        if self.base_image is None:
-            QtWidgets.QMessageBox.warning(self, self._t("notice"), self._t("load_first")); self.set_status(self._t("not_loaded"), "warn"); return
-
         prefer_emb = self.chk_prefer_embedded.isChecked()
         red_map = None; used = ""
         if not prefer_emb:
@@ -1103,12 +1104,13 @@ class MainWindow(QtWidgets.QMainWindow):
                 except Exception as e:
                     QtWidgets.QMessageBox.critical(self, self._t("marker_read_failed"), self._tf("marker_read_error", error=e))
                     self.set_status(self._t("marker_read_failed"), "err"); return
-                if red_map.size != self.base_image.size:
+                if self.base_image is not None and red_map.size != self.base_image.size:
                     red_map = red_map.resize(self.base_image.size, Image.NEAREST)
                 used = self._t("external_marker")
         if red_map is None:
             try:
-                red_map = _load_embedded_red_map(self.base_image.size); used = self._t("embedded_marker")
+                red_map = _load_embedded_red_map(self.base_image.size if self.base_image is not None else None)
+                used = self._t("embedded_marker")
             except Exception as e:
                 QtWidgets.QMessageBox.critical(self, self._t("embedded_broken"), str(e))
                 self.set_status(self._t("embedded_broken"), "err"); return
@@ -1134,11 +1136,18 @@ class MainWindow(QtWidgets.QMainWindow):
                 QtWidgets.QMessageBox.warning(self, self._t("font_invalid"), self._tf("font_invalid_msg", error=e))
                 self.set_status(self._t("font_invalid"), "warn"); return
 
-        glyph_dirs = self.glyphs.folders if self.glyphs else []
+        # Without a loaded image, stamp onto a transparent canvas the size of
+        # the marker map so the result is a watermark-only PNG overlay.
+        base_image = self.base_image
+        if base_image is None:
+            base_image = Image.new("RGBA", red_map.size, (0, 0, 0, 0))
+            used = f"{used}／{self._t('blank_canvas')}" if self.language == "zh" else f"{used} / {self._t('blank_canvas')}"
+
+        glyph_dirs = self.glyphs.folders if self.glyphs else default_glyph_dirs()
         self.btn_render.setEnabled(False); self.btn_load.setEnabled(False); self.btn_export.setEnabled(False)
         self.set_status(self._tf("render_start", points=len(pts), workers=self.spin_workers.value(), source=used), "ok")
 
-        self.worker = RenderWorkerMP(self.base_image, pts, code, glyph_dirs, params,
+        self.worker = RenderWorkerMP(base_image, pts, code, glyph_dirs, params,
                                      workers=self.spin_workers.value(), chunk_size=self.spin_chunks.value(), language=self.language)
         self.worker.progress.connect(self.on_progress); self.worker.finished_img.connect(self.on_finished)
         self.worker.error.connect(self.on_error); self.worker.finished.connect(self.on_worker_done); self.worker.start()
@@ -1186,12 +1195,17 @@ class MainWindow(QtWidgets.QMainWindow):
     def _refresh_preview_now(self):
         bg_mode = self.combo_bg.currentIndex() if hasattr(self, "combo_bg") else 0
         has_image = self.result_image is not None
+        self.view.zoom_enabled = has_image
         self.view.setEmptyMessage(self._t("empty_preview"), not has_image,
                                   dark_text=bg_mode in (1, 3))
         if has_image:
             w, h = self.result_image.size
             self._empty_preview_signature = None
         else:
+            # No image yet: paint the chosen background into a viewport-sized
+            # pixmap. Never use QGraphicsView.setBackgroundBrush() for this --
+            # a texture brush tiles endlessly in scene coordinates and stays
+            # behind later images, which produced a "kaleidoscope" effect.
             w = max(1, self.view.viewport().width())
             h = max(1, self.view.viewport().height())
             signature = (w, h, bg_mode, id(self.custom_bg_image) if bg_mode == 4 else None)
@@ -1199,24 +1213,22 @@ class MainWindow(QtWidgets.QMainWindow):
                 return
             self._empty_preview_signature = signature
             self.view.resetZoom()
-            if self.pixmap_item is not None:
-                self.pixmap_item.setPixmap(QtGui.QPixmap())
-            if bg_mode == 0:
-                brush = QtGui.QBrush(QtGui.QColor(34, 34, 34))
-            elif bg_mode == 1:
-                brush = QtGui.QBrush(QtGui.QColor(255, 255, 255))
+            qpix = QtGui.QPixmap(w, h)
+            if bg_mode == 1:
+                qpix.fill(QtGui.QColor(255, 255, 255))
             elif bg_mode == 2:
-                brush = QtGui.QBrush(QtGui.QColor(136, 136, 136))
+                qpix.fill(QtGui.QColor(136, 136, 136))
             elif bg_mode == 3:
                 tile = make_checkerboard((32, 32), tile=16,
                                          c1=(215, 215, 215), c2=(170, 170, 170)).convert("RGBA")
-                brush = QtGui.QBrush(QtGui.QPixmap.fromImage(pil_to_qimage(tile)))
-            elif self.custom_bg_image is not None:
-                custom = resize_cover(self.custom_bg_image, (w, h))
-                brush = QtGui.QBrush(QtGui.QPixmap.fromImage(pil_to_qimage(custom)))
+                painter = QtGui.QPainter(qpix)
+                painter.fillRect(0, 0, w, h, QtGui.QBrush(QtGui.QPixmap.fromImage(pil_to_qimage(tile))))
+                painter.end()
+            elif bg_mode == 4 and self.custom_bg_image is not None:
+                qpix = QtGui.QPixmap.fromImage(pil_to_qimage(resize_cover(self.custom_bg_image, (w, h))))
             else:
-                brush = QtGui.QBrush(QtGui.QColor(34, 34, 34))
-            self.view.setBackgroundBrush(brush)
+                qpix.fill(QtGui.QColor(34, 34, 34))
+            self._show_preview_pixmap(qpix)
             return
 
         # ----- 背景模式 -----
@@ -1247,18 +1259,20 @@ class MainWindow(QtWidgets.QMainWindow):
 
         # ----- 顯示到 QGraphicsScene -----
         qimg = pil_to_qimage(composed)
-        qpix = qimage_to_qpixmap(qimg)
+        self._show_preview_pixmap(qimage_to_qpixmap(qimg))
 
+    def _show_preview_pixmap(self, qpix: QtGui.QPixmap):
         if self.pixmap_item is None:
             self.pixmap_item = self.scene.addPixmap(qpix)
             self.pixmap_item.setTransformationMode(QtCore.Qt.FastTransformation)
         else:
             self.pixmap_item.setPixmap(qpix)
-
         self.scene.setSceneRect(0, 0, qpix.width(), qpix.height())
 
     def _on_preview_resized(self):
-        if self.result_image is None and hasattr(self, "combo_bg") and self.combo_bg.currentIndex() == 4:
+        # The empty-state background is sized to the viewport, so refresh it
+        # for every background mode (the signature check skips no-op resizes).
+        if self.result_image is None and hasattr(self, "combo_bg"):
             self.refresh_preview()
 
 def main():
