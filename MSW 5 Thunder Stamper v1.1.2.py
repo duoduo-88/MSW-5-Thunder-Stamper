@@ -32,7 +32,7 @@ from PySide6 import QtWidgets, QtGui, QtCore
 # live in the help popups.
 UI_TEXT = {
     "zh": {
-        "title":"MSW 五雷印浮水印製作工具 v1.1.1", "load":"載入圖片或紅點／定位圖",
+        "title":"MSW 五雷印浮水印製作工具 v1.1.2", "load":"載入圖片或紅點／定位圖",
         "placeholder":"輸入浮水印文字，最多 128 個字元（例：AB12C）",
         "prefer":"優先使用內建紅點圖", "prefer_tip":"勾選時一律使用內建紅點圖，即使圖片資料夾內另有 origin.png。",
         "merge":"合併相連紅點", "merge_tip":"將相連的紅色像素視為單一定位點，避免實心紅點的每個像素都各自生成浮水印。只有需要逐像素生成時才取消勾選。",
@@ -69,7 +69,7 @@ UI_TEXT = {
         "lang":"EN", "lang_tip":"Switch to English", "worker_suffix":" 個", "batch_suffix":" 點/批",
     },
     "en": {
-        "title":"MSW 5 Thunder Stamper v1.1.1", "load":"Load Image / Marker Map",
+        "title":"MSW 5 Thunder Stamper v1.1.2", "load":"Load Image / Marker Map",
         "placeholder":"Watermark text, max. 128 chars (e.g. AB12C)",
         "prefer":"Use Built-in Markers", "prefer_tip":"Always use the built-in marker map, even when origin.png exists beside the loaded image.",
         "merge":"Merge Connected Marks", "merge_tip":"Treat connected red pixels as one marker so a solid red dot creates one watermark. Disable only to stamp every red pixel.",
